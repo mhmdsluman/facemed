@@ -2,7 +2,7 @@
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import ChatWindow from '@/Components/ChatWindow.vue';
 import { Head, Link, useForm, usePage } from '@inertiajs/vue3';
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import axios from 'axios';
 
 const props = defineProps({
@@ -13,7 +13,10 @@ const currentUser = usePage().props.auth.user;
 const openChats = ref([]);
 const mobileActiveConversation = ref(null);
 const mobileMessages = ref([]);
-const mobileForm = useForm({ content: '' });
+const mobileForm = useForm({
+    content: '',
+    file: null,
+});
 
 function otherParticipant(convo) {
     if (!convo || !Array.isArray(convo.participants)) return null;
@@ -25,6 +28,7 @@ function openChat(convo, isMobile = false) {
         axios.get(`/messages/${convo.id}/json`).then(response => {
             mobileMessages.value = response.data.messages.slice().reverse();
             mobileActiveConversation.value = convo;
+            listenForMessages(convo.id);
         });
     } else {
         if (!openChats.value.find(c => c.id === convo.id)) {
@@ -53,6 +57,26 @@ const submitMobileMessage = () => {
         }
     });
 }
+
+function listenForMessages(conversationId) {
+    window.Echo.private(`conversation.${conversationId}`)
+        .listen('NewMessage', (e) => {
+            mobileMessages.value.push(e.message);
+        });
+}
+
+onMounted(() => {
+    if (mobileActiveConversation.value) {
+        listenForMessages(mobileActiveConversation.value.id);
+    }
+});
+
+onUnmounted(() => {
+    if (mobileActiveConversation.value) {
+        window.Echo.leave(`conversation.${mobileActiveConversation.value.id}`);
+    }
+});
+
 </script>
 
 <template>
@@ -93,13 +117,17 @@ const submitMobileMessage = () => {
             <div class="flex-1 overflow-y-auto p-3 space-y-2 bg-gray-50 dark:bg-gray-900">
                 <div v-for="message in mobileMessages" :key="message.id" class="flex" :class="message.user_id === currentUser.id ? 'justify-end' : 'justify-start'">
                     <div class="px-3 py-2 max-w-xs rounded-2xl text-sm" :class="message.user_id === currentUser.id ? 'bg-primary text-white rounded-br-none' : 'bg-white dark:bg-gray-700 rounded-bl-none'">
-                        {{ message.content }}
+                        <p v-if="message.content">{{ message.content }}</p>
+                        <a v-if="message.file_path" :href="`/storage/${message.file_path}`" target="_blank" class="text-blue-300 hover:underline">
+                            {{ message.file_type }}
+                        </a>
                     </div>
                 </div>
             </div>
             <div class="p-3 border-t border-gray-200 dark:border-gray-700">
                 <form @submit.prevent="submitMobileMessage">
                     <input v-model="mobileForm.content" type="text" placeholder="Type a message..." class="w-full text-sm rounded-full border-gray-300 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-300 focus:ring-primary focus:border-primary" />
+                    <input type="file" @input="mobileForm.file = $event.target.files[0]" class="mt-2" />
                 </form>
             </div>
         </div>

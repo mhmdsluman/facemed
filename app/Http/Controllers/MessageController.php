@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Events\NewMessage;
 use App\Models\Conversation;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
+use Mews\Purifier\Facades\Purifier;
 
 class MessageController extends Controller
 {
@@ -48,12 +50,30 @@ class MessageController extends Controller
             abort(403);
         }
 
-        $request->validate(['content' => 'required|string']);
-
-        $conversation->messages()->create([
-            'user_id' => Auth::id(),
-            'content' => $request->input('content'),
+        $request->validate([
+            'content' => 'nullable|string',
+            'file' => 'nullable|file|mimes:pdf,doc,docx,mp3,wav,mp4,mov|max:10240', // 10MB Max
         ]);
+
+        $filePath = null;
+        $fileType = null;
+
+        if ($request->hasFile('file')) {
+            $file = $request->file('file');
+            $filePath = $file->store('message_files', 'public');
+            $fileType = $this->getFileType($file->getMimeType());
+        }
+
+        $sanitizedContent = $request->input('content') ? Purifier::clean($request->input('content')) : null;
+
+        $message = $conversation->messages()->create([
+            'user_id' => Auth::id(),
+            'content' => $sanitizedContent,
+            'file_path' => $filePath,
+            'file_type' => $fileType,
+        ]);
+
+        broadcast(new NewMessage($message->load('user')))->toOthers();
 
         return back();
     }
@@ -89,5 +109,25 @@ class MessageController extends Controller
             abort(403);
         }
         return response()->json($conversation->load('messages.user'));
+    }
+
+    /**
+     * Get the file type from the MIME type.
+     */
+    private function getFileType(string $mimeType): ?string
+    {
+        if (str_starts_with($mimeType, 'audio/')) {
+            return 'audio';
+        }
+
+        if (str_starts_with($mimeType, 'video/')) {
+            return 'video';
+        }
+
+        if (in_array($mimeType, ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'])) {
+            return 'document';
+        }
+
+        return null;
     }
 }

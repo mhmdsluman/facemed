@@ -32,12 +32,22 @@ class DashboardController extends Controller
                     ->where('status', 'published')
                     ->with('user.specialty', 'user.jobRole', 'comments.user')
                     ->withCount(['likes', 'comments'])
-                    ->latest()
+                    ->orderByRaw('created_at DESC')
                     ->get();
 
-        // --- Get Suggested Connections & Trending Groups (from HandleInertiaRequests) ---
-        // These are now handled globally in the middleware, so we don't need to fetch them here.
-        // They will be available via page.props in the layout.
+        // If the user's feed is empty, show posts from their specialty
+        if ($posts->isEmpty()) {
+            $posts = Post::where('user_id', '!=', $user->id)
+                ->whereHas('user', function ($query) use ($user) {
+                    $query->where('specialty_id', $user->specialty_id);
+                })
+                ->where('status', 'published')
+                ->with('user.specialty', 'user.jobRole', 'comments.user')
+                ->withCount(['likes', 'comments'])
+                ->latest()
+                ->take(10)
+                ->get();
+        }
 
         return Inertia::render('Dashboard', [
             'posts' => $posts,

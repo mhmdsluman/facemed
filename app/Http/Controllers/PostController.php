@@ -7,6 +7,7 @@ use App\Models\Comment;
 use App\Models\Group;
 use App\Models\Like;
 use App\Models\Post;
+use App\Services\BadgeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,13 @@ use Mews\Purifier\Facades\Purifier;
 
 class PostController extends Controller
 {
+    protected $badgeService;
+
+    public function __construct(BadgeService $badgeService)
+    {
+        $this->badgeService = $badgeService;
+    }
+
     private function containsBannedWords(string $content): bool
     {
         $content = trim(strip_tags($content)); // Strip HTML for checking
@@ -71,6 +79,17 @@ class PostController extends Controller
             'takeaway_title' => $validated['takeaway_title'] ?? null,
             'takeaway_content' => $validated['takeaway_content'] ?? null,
         ]);
+
+        $user = Auth::user();
+        $postCount = $user->posts()->count();
+
+        if ($postCount === 1) {
+            $this->badgeService->awardBadge($user, 'First Post');
+        } elseif ($postCount === 10) {
+            $this->badgeService->awardBadge($user, 'Contributor');
+        } elseif ($postCount === 50) {
+            $this->badgeService->awardBadge($user, 'Author');
+        }
 
         event(new PostCreated($post));
         return back()->with('success', 'Post created successfully.');
