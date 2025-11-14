@@ -17,9 +17,14 @@ export default {
             },
             colors: {
                 primary: {
-                    DEFAULT: '#0078D4', // A classic, solid Windows blue
-                    light: '#2895E3',
-                    dark: '#005A9E',
+                    DEFAULT: '#1D4ED8',
+                    light: '#3B82F6',
+                    dark: '#1E3A8A',
+                },
+                specialty: {
+                    cardiology: '#DC2626',
+                    neurology: '#6D28D9',
+                    pediatrics: '#F59E0B',
                 },
                 gray: {
                     50: '#F9FAFB',

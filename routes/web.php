@@ -72,7 +72,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
     Route::post('/users/{user}/approve', [AdminDashboardController::class, 'approve'])->name('users.approve');
     Route::post('/users/{user}/reject', [AdminDashboardController::class, 'reject'])->name('users.reject');

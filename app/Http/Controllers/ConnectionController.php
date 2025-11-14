@@ -4,14 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Connection;
 use App\Models\User;
+use App\Services\BadgeService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Illuminate\Database\Eloquent\Builder;
-use App\Events\UserConnected; // added
+use App\Events\UserConnected;
 
 class ConnectionController extends Controller
 {
+    protected $badgeService;
+
+    public function __construct(BadgeService $badgeService)
+    {
+        $this->badgeService = $badgeService;
+    }
+
     public function index()
     {
         $user = Auth::user();
@@ -81,9 +89,15 @@ class ConnectionController extends Controller
         $connection->status = 'accepted';
         $connection->save();
 
+        $requester = $connection->requester;
+        $addressee = $connection->addressee;
+
+        $this->checkAndAwardConnectionBadges($requester);
+        $this->checkAndAwardConnectionBadges($addressee);
+
         // Fire the event for both users when a connection is accepted
-        event(new UserConnected($connection->requester));
-        event(new UserConnected($connection->addressee));
+        event(new UserConnected($requester));
+        event(new UserConnected($addressee));
 
         return back()->with('success', 'Connection accepted.');
     }
@@ -101,5 +115,18 @@ class ConnectionController extends Controller
         $connection->delete();
 
         return back()->with('success', 'Connection declined.');
+    }
+
+    private function checkAndAwardConnectionBadges(User $user)
+    {
+        $connectionCount = $user->connections()->where('status', 'accepted')->count();
+
+        if ($connectionCount === 1) {
+            $this->badgeService->awardBadge($user, 'First Connection');
+        } elseif ($connectionCount === 10) {
+            $this->badgeService->awardBadge($user, 'Connected');
+        } elseif ($connectionCount === 50) {
+            $this->badgeService->awardBadge($user, 'Networker');
+        }
     }
 }
